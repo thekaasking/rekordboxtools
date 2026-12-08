@@ -18,6 +18,19 @@ SETTLE_SECONDS = 4
 BG, FIELD, INK, MUTED, ACCENT = "#161616", "#262626", "#eeeeee", "#999999", "#ff5500"
 
 
+def clock(seconds: float) -> str:
+    minutes, seconds = divmod(int(seconds), 60)
+    return f"{minutes}:{seconds:02}"
+
+
+def describe(track) -> str:
+    """What rekordbox knows about the song. It knows nothing about ones not imported."""
+    if not track:
+        return "Not in your rekordbox library"
+    parts = [f"{track.bpm:g} BPM" if track.bpm else "", track.key, track.genre]
+    return " · ".join(p for p in parts if p)
+
+
 class App:
     def __init__(self, root: tk.Tk, library_path: Path):
         self.root = root
@@ -38,6 +51,27 @@ class App:
         root.attributes("-topmost", True)
         self.title = self._label(font=("Segoe UI", 12, "bold"))
         self.artist = self._label(fg=MUTED)
+        self.details = self._label(fg=MUTED)
+        transport = tk.Frame(root, bg=BG)
+        transport.pack(fill="x", pady=2)
+        self.transport = []
+        for symbol, command in (
+            ("⏮", nowplaying.previous),
+            ("⏯", nowplaying.play_pause),
+            ("⏭", nowplaying.next_track),
+        ):
+            button = self._button(
+                transport, symbol, lambda c=command: self.control(c), font=("Segoe UI Symbol", 12)
+            )
+            button.pack(side="left")
+            self.transport.append(button)
+        self.time = tk.Label(transport, bg=BG, fg=MUTED, width=13)
+        self.time.pack(side="right")
+        self.bar = tk.Canvas(transport, bg=BG, height=16, width=200, highlightthickness=0, cursor="hand2")
+        self.bar.pack(side="left", fill="x", expand=True, padx=(8, 0))
+        self.bar.create_rectangle(0, 6, 0, 10, fill=FIELD, width=0, tags="rest")
+        self.bar.create_rectangle(0, 6, 0, 10, fill=ACCENT, width=0, tags="done")
+        self.bar.bind("<Button-1>", self.seek)
         stars = tk.Frame(root, bg=BG)
         stars.pack(anchor="w")
         self.stars = []
@@ -50,6 +84,7 @@ class App:
         self.tag_buttons = {}
         self.status = self._label(fg=MUTED)
 
+        self.wake = threading.Event()  # read again now, not in a second
         threading.Thread(target=self.work, daemon=True).start()
         self.refresh()
 
@@ -87,7 +122,8 @@ class App:
                 self.problem = ""
             except Exception as error:
                 self.problem = str(error)
-            time.sleep(1)
+            self.wake.wait(1)
+            self.wake.clear()
 
     def save(self, changes):
         try:
@@ -99,6 +135,32 @@ class App:
             return
         self.snapshot = library.read_snapshot(self.path)
         self.pending.done(changes)
+
+    def control(self, command, *args):
+        def send():
+            try:
+                command(*args)
+            except Exception as error:
+                self.problem = str(error)
+            self.wake.set()
+
+        threading.Thread(target=send, daemon=True).start()
+
+    def seek(self, event):
+        if self.playing and self.playing.length:
+            share = max(0.0, min(event.x / self.bar.winfo_width(), 1.0))
+            self.control(nowplaying.seek, share * self.playing.length)
+
+    def draw_progress(self):
+        playing = self.playing
+        position = playing.position_now() if playing else 0.0
+        length = playing.length if playing else 0
+        width = self.bar.winfo_width()
+        self.bar.coords("rest", 0, 6, width, 10)
+        self.bar.coords("done", 0, 6, width * position / length if length else 0, 10)
+        self.time.configure(text=f"{clock(position)} / {clock(length)}" if length else "")
+        for button in self.transport:
+            button.configure(state="normal" if playing else "disabled")
 
     def rate(self, stars: int):
         if self.track:
@@ -154,12 +216,12 @@ class App:
             self.title.configure(text=playing.title if playing else "Nothing playing")
             if not playing:
                 hint = "Play a song in BetterSoundCloud."
-            elif not self.track:
-                hint = f"{playing.artist} · not in your rekordbox library"
             else:
                 hint = playing.artist
             self.artist.configure(text=hint)
+            self.details.configure(text=describe(self.track) if playing else "")
         self.draw()
+        self.draw_progress()
         if self.error:
             text = f"Not saved: {self.error}\nYour changes are kept. Restart this app to retry."
         elif self.problem:

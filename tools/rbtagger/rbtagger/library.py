@@ -41,6 +41,9 @@ class Track:
     length: int
     rating: int
     tags: frozenset
+    bpm: float = 0.0
+    key: str = ""
+    genre: str = ""
 
 
 @dataclass(frozen=True)
@@ -103,6 +106,9 @@ def _snapshot(db: MasterDatabase) -> Snapshot:
             length=row.Length or 0,
             rating=row.Rating or 0,
             tags=frozenset(links.get(row.ID, ())),
+            bpm=(row.BPM or 0) / 100,  # stored in hundredths
+            key=row.KeyName or "",
+            genre=row.GenreName or "",
         )
         for row in db.get_content()
         if (row.FolderPath or "").startswith(SOUNDCLOUD_PREFIX) and not row.rb_local_deleted

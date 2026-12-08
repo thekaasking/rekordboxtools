@@ -14,6 +14,10 @@ Changes are saved a few seconds after your last click if rekordbox is closed. If
 they wait, even if you close this app, and are saved the next time the app runs with rekordbox
 closed.
 
+The window also has previous, play/pause and next, and a progress bar you can click to seek.
+BPM, key and genre come from rekordbox, so songs you have not imported show only what
+BetterSoundCloud reports: title, artist and time.
+
 ## Do this the first time
 
 1. With rekordbox closed, change one star and one tag on one song.
