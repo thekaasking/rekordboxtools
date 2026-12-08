@@ -2,6 +2,10 @@
 name = "rbtagger"
 version = "0.1.0"
 description = "Stars and My Tags in rekordbox for the song playing in BetterSoundCloud"
+authors = [
+    { name = "Razo van Berkel" },
+    { name = "Claude Sonnet 5.5" }
+]
 readme = "README.md"
 requires-python = ">=3.11,<3.14"
 dependencies = [

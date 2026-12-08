@@ -31,6 +31,7 @@ class App:
         self.error = ""  # a failed save, which is not retried
         self.problem = ""  # anything else, which is
         self.drawn = (None, None)
+        self.groups = None  # the tag groups the buttons were built from
 
         root.title("rekordbox tagger")
         root.configure(bg=BG, padx=12, pady=10)
@@ -144,7 +145,9 @@ class App:
             snapshot.tracks, playing.title, playing.artist, playing.length
         )
         waiting = len(self.pending.copy())
-        if self.drawn[1] is not snapshot:
+        # Rebuilding flashes, and the database is rewritten far more often than the tag list.
+        if snapshot.groups != self.groups:
+            self.groups = snapshot.groups
             self.build_tags()
         if self.drawn != (playing, snapshot):
             self.drawn = (playing, snapshot)
