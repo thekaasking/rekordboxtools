@@ -1,0 +1,14 @@
+[project]
+name = "lightshow"
+version = "0.1.0"
+description = "Rekordbox-synced ambient light show for a second monitor"
+readme = "README.md"
+requires-python = ">=3.11,<3.14"
+dependencies = ["moderngl>=5.10", "pygame-ce>=2.5", "python-osc>=1.8"]
+
+[project.scripts]
+lightshow = "lightshow.__main__:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

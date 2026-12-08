@@ -1,3 +1,4 @@
 @echo off
 cd /d "%~dp0"
-start "" .venv\Scripts\pythonw.exe -m rbtagger.app %*
+uv sync --quiet || (pause & exit /b 1)
+start "" ..\..\.venv\Scripts\rbtagger.exe %*

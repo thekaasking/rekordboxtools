@@ -5,8 +5,8 @@ BetterSoundCloud, from your local rekordbox 7 library. Click to change them. Win
 
 ## Quickstart
 
-1. In PowerShell, once: `powershell -ExecutionPolicy Bypass -File .\setup.ps1` (needs Python).
-2. Double-click `start.cmd`.
+1. Install [uv](https://docs.astral.sh/uv/).
+2. Double-click `start.cmd` in this folder (or `uv run rbtagger`).
 3. Play a song in BetterSoundCloud that is in your rekordbox library.
 4. Click stars (click the current rating to clear it) and tags.
 
@@ -50,6 +50,6 @@ your library are touched.
 
 ## Tests
 
-    .\.venv\Scripts\python -m unittest discover tests
+    uv run pytest tools/rbtagger
 
 They work on a temporary copy of your library.

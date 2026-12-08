@@ -1,4 +1,4 @@
-"""Run with: .venv\\Scripts\\python -m unittest discover tests
+"""Run with: uv run pytest tools/rbtagger
 
 The database tests work on a temporary copy of your library and are skipped without one.
 """

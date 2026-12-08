@@ -1,3 +1,7 @@
 .venv/
 __pycache__/
+.pytest_cache/
 *.db
+
+# third-party binary with local config and licence data
+tools/lightshow/rkbx_link/
