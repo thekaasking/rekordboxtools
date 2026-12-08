@@ -8,6 +8,9 @@ import threading
 import time
 import tkinter as tk
 from pathlib import Path
+from tkinter import ttk
+
+import sv_ttk
 
 from . import library, nowplaying
 from .pending import Pending
@@ -15,7 +18,8 @@ from .pending import Pending
 DATA = Path(os.environ.get("APPDATA", Path.home())) / "RekordboxTagger"
 # Wait this long after the last click, so a run of clicks is one save and one backup.
 SETTLE_SECONDS = 4
-BG, FIELD, INK, MUTED, ACCENT = "#161616", "#262626", "#eeeeee", "#999999", "#ff5500"
+# BG matches the dark theme's own background.
+BG, FIELD, MUTED, ACCENT = "#1c1c1c", "#2f2f2f", "#999999", "#ff5500"
 
 
 def clock(seconds: float) -> str:
@@ -27,7 +31,7 @@ def describe(track) -> str:
     """What rekordbox knows about the song. It knows nothing about ones not imported."""
     if not track:
         return "Not in your rekordbox library"
-    parts = [f"{track.bpm:g} BPM" if track.bpm else "", track.key, track.genre]
+    parts = ["✓ In your rekordbox library", f"{track.bpm:g} BPM" if track.bpm else "", track.key, track.genre]
     return " · ".join(p for p in parts if p)
 
 
@@ -47,12 +51,19 @@ class App:
         self.groups = None  # the tag groups the buttons were built from
 
         root.title("rekordbox tagger")
+        sv_ttk.set_theme("dark", root)
+        style = ttk.Style(root)
+        style.configure("Star.Toolbutton", font=("Segoe UI", 18), foreground=ACCENT)
+        style.map("Star.Toolbutton", foreground=[("disabled", "#555555")])
+        # Just the star: the theme's button background shows as boxes when disabled.
+        style.layout("Star.Toolbutton", [("Toolbutton.padding", {"children": [("Toolbutton.label", {})]})])
+        style.configure("Transport.Toolbutton", font=("Segoe UI Symbol", 12))
         root.configure(bg=BG, padx=12, pady=10)
         root.attributes("-topmost", True)
         self.title = self._label(font=("Segoe UI", 12, "bold"))
-        self.artist = self._label(fg=MUTED)
-        self.details = self._label(fg=MUTED)
-        transport = tk.Frame(root, bg=BG)
+        self.artist = self._label(foreground=MUTED)
+        self.details = self._label(foreground=MUTED)
+        transport = ttk.Frame(root)
         transport.pack(fill="x", pady=2)
         self.transport = []
         for symbol, command in (
@@ -60,48 +71,43 @@ class App:
             ("⏯", nowplaying.play_pause),
             ("⏭", nowplaying.next_track),
         ):
-            button = self._button(
-                transport, symbol, lambda c=command: self.control(c), font=("Segoe UI Symbol", 12)
+            button = ttk.Button(
+                transport, text=symbol, style="Transport.Toolbutton",
+                command=lambda c=command: self.control(c),
             )
             button.pack(side="left")
             self.transport.append(button)
-        self.time = tk.Label(transport, bg=BG, fg=MUTED, width=13)
+        self.time = ttk.Label(transport, foreground=MUTED, width=13, anchor="e")
         self.time.pack(side="right")
         self.bar = tk.Canvas(transport, bg=BG, height=16, width=200, highlightthickness=0, cursor="hand2")
         self.bar.pack(side="left", fill="x", expand=True, padx=(8, 0))
         self.bar.create_rectangle(0, 6, 0, 10, fill=FIELD, width=0, tags="rest")
         self.bar.create_rectangle(0, 6, 0, 10, fill=ACCENT, width=0, tags="done")
         self.bar.bind("<Button-1>", self.seek)
-        stars = tk.Frame(root, bg=BG)
-        stars.pack(anchor="w")
+        stars = ttk.Frame(root)
+        stars.pack()
         self.stars = []
         for n in range(1, 6):
-            button = self._button(stars, "☆", lambda n=n: self.rate(n), font=("Segoe UI", 18))
+            button = ttk.Button(
+                stars, text="☆", style="Star.Toolbutton", command=lambda n=n: self.rate(n)
+            )
             button.pack(side="left")
             self.stars.append(button)
-        self.tags_frame = tk.Frame(root, bg=BG)
-        self.tags_frame.pack(anchor="w", fill="x")
+        self.tags_frame = ttk.Frame(root)
+        self.tags_frame.pack(fill="x")
         self.tag_buttons = {}
-        self.status = self._label(fg=MUTED)
+        self.status = self._label(foreground=MUTED)
 
         self.wake = threading.Event()  # read again now, not in a second
         threading.Thread(target=self.work, daemon=True).start()
         self.refresh()
 
     def _label(self, **options):
-        options.setdefault("fg", INK)
-        label = tk.Label(
-            self.root, bg=BG, anchor="w", justify="left", wraplength=600, **options
-        )
+        # width=1 stops long text from widening the window; it wraps to the width it gets.
+        label = ttk.Label(self.root, width=1, **options)
         label.pack(fill="x", pady=1)
+        label.bind("<Configure>", lambda e: label.configure(wraplength=e.width))
         return label
-
-    def _button(self, parent, label, command, **options):
-        return tk.Button(
-            parent, text=label, command=command, bg=BG, fg=INK, activebackground=FIELD,
-            activeforeground=INK, disabledforeground="#555555", relief="flat", bd=0,
-            **options,
-        )
 
     # Background thread: everything slow.
     def work(self):
@@ -184,22 +190,26 @@ class App:
         for group in self.snapshot.groups:
             if not group.tags:
                 continue
-            tk.Label(self.tags_frame, text=group.name, bg=BG, fg=MUTED).pack(anchor="w", pady=(6, 0))
-            grid = tk.Frame(self.tags_frame, bg=BG)
-            grid.pack(anchor="w")
+            ttk.Label(self.tags_frame, text=group.name, foreground=MUTED).pack(pady=(8, 2))
+            grid = ttk.Frame(self.tags_frame)
+            grid.pack()
             for i, (tag_id, name) in enumerate(group.tags):
-                button = self._button(grid, name, lambda t=tag_id: self.toggle(t), width=14)
-                button.grid(row=i // 4, column=i % 4, padx=1, pady=1)
-                self.tag_buttons[tag_id] = button
+                on = tk.BooleanVar(self.root)
+                button = ttk.Checkbutton(
+                    grid, text=name, variable=on, style="Toggle.TButton", width=14,
+                    command=lambda t=tag_id: self.toggle(t),
+                )
+                button.grid(row=i // 4, column=i % 4, padx=2, pady=2, sticky="ew")
+                self.tag_buttons[tag_id] = button, on
 
     def draw(self):
         rating, tags = self.pending.view(self.track) if self.track else (0, set())
         state = "normal" if self.track else "disabled"
         for n, button in enumerate(self.stars, 1):
-            button.configure(text="★" if n <= rating else "☆", fg=ACCENT, state=state)
-        for tag_id, button in self.tag_buttons.items():
-            on = tag_id in tags
-            button.configure(bg=ACCENT if on else FIELD, fg="#000000" if on else INK, state=state)
+            button.configure(text="★" if n <= rating else "☆", state=state)
+        for tag_id, (button, on) in self.tag_buttons.items():
+            on.set(tag_id in tags)
+            button.configure(state=state)
 
     def refresh(self):
         playing, snapshot = self.playing, self.snapshot
@@ -236,6 +246,14 @@ class App:
         self.root.after(300, self.refresh)
 
 
+def dark_title_bar(root: tk.Tk):
+    root.update_idletasks()
+    window = ctypes.windll.user32.GetParent(root.winfo_id())
+    on = ctypes.c_int(1)
+    # 20 is DWMWA_USE_IMMERSIVE_DARK_MODE
+    ctypes.windll.dwmapi.DwmSetWindowAttribute(window, 20, ctypes.byref(on), ctypes.sizeof(on))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--library", type=Path, default=library.DEFAULT_LIBRARY)
@@ -251,6 +269,7 @@ def main():
     ctypes.windll.shcore.SetProcessDpiAwareness(1)  # sharp on scaled displays
     root = tk.Tk()
     App(root, path)
+    dark_title_bar(root)
     root.mainloop()
 
 
