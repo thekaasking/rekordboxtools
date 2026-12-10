@@ -6,6 +6,7 @@ Tools around rekordbox, in one [uv](https://docs.astral.sh/uv/) workspace.
 | --- | --- | --- |
 | [rbtagger](tools/rbtagger/README.md) | Stars and My Tags for the song playing in BetterSoundCloud | `uv run rbtagger` |
 | [lightshow](tools/lightshow/README.md) | Rekordbox-synced light show for a second monitor | `uv run lightshow` |
+| [scdownloader](tools/scdownloader/README.md) | Free-download links for a SoundCloud playlist, MP3s for the rest | `uv run scdownloader` |
 
     uv sync        # once: installs every tool into .venv
     uv run pytest  # all tests

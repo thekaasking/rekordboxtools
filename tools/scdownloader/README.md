@@ -1,0 +1,58 @@
+# scdownloader
+
+Paste a SoundCloud playlist URL. For every track it:
+
+1. checks whether you already have it (fuzzy filename match),
+2. looks for a free download: SoundCloud's download button, a gate such as Hypeddit, or a link in
+   the buy button or description,
+3. lists the free ones you still need to grab by hand,
+4. downloads an MP3 from YouTube for tracks with no free download.
+
+## Running
+
+    uv run scdownloader                          # REPL; 'open' shows the last link list
+    uv run scdownloader "<playlist url>"         # one-shot
+    uv run scdownloader -n "<playlist url>"      # dry run: report only, no MP3s
+
+For a private playlist, use its share link (the one with `/s-...`).
+
+| Flag | Default |
+| --- | --- |
+| `-o`, `--output-dir` | `~/Music/Downloads` |
+| `-l`, `--library` (repeatable) | `~/Music/DJ` and `~/Music/Downloads` |
+| `-n`, `--dry-run` | off |
+| `--show-browser` | off; use it if SoundCloud shows a captcha |
+
+Needs Edge or Chrome, `ffmpeg` on PATH, and Node or Deno (for YouTube).
+
+## Output
+
+In `<output dir>/<playlist name>/`:
+
+- `free-downloads.html` and `.md`: free downloads to grab, tracks to check by hand, tracks still
+  missing. Tracks you have are left out, so run it again after grabbing some and the list shrinks.
+- `<playlist name>.m3u8`: the tracks you have, in playlist order.
+- the downloaded MP3s.
+
+## How it decides
+
+**Do you have it?** Filenames in the library folders are compared word by word. A remix and the
+original, or two different remixers, are not the same track. A close but uncertain match is
+reported as "similar file" and no MP3 is downloaded for it, so look at those yourself.
+
+**Is it free?** A download button or a known gate or file host counts as free. "Free download" with
+no usable link, a dead link or a Bandcamp page goes to "check by hand". Links in comments are not
+read.
+
+**Which MP3?** Only a YouTube video with a matching title, version and length (within 3%) is
+taken. Many SoundCloud edits are not on YouTube; those are listed with their SoundCloud link.
+The files are saved at 320 kbps, but YouTube audio is only about 160 kbps to begin with, so
+prefer a free download or a bought copy for anything you play out.
+
+## Why a browser
+
+SoundCloud's official API needs a paid Artist Pro subscription, so the tool reads the public pages
+in a headless browser, about 2 seconds per track. It accepts no cookies and does not log in. If
+SoundCloud changes its pages, `soundcloud.py` is the place to fix.
+
+Use at your own risk: downloading may break SoundCloud's or YouTube's terms, or copyright law.
