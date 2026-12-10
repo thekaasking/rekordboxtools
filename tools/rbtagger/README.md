@@ -52,8 +52,8 @@ your library are touched.
 ## Limits
 
 - Made for a library **without Cloud Library Sync**. Do not use it with sync on.
-- Songs are matched by title, then length and artist. If two still cannot be told apart, the song
-  is shown as not in your library.
+- Songs are matched by title and length (within 2 seconds), then artist. If the length differs,
+  or two songs cannot be told apart, the song is shown as not in your library.
 - Songs not in your library have no BPM, key or genre, and cannot be rated or tagged.
 - It cannot create, rename or delete My Tags. Do that in rekordbox.
 - A waiting change overwrites what you set in rekordbox for the same star or tag meanwhile.

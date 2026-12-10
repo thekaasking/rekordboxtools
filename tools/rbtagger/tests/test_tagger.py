@@ -35,6 +35,13 @@ class Matching(unittest.TestCase):
         self.assertIsNone(find_track([a, b], "Song"))
         self.assertIsNone(find_track([a], "Other"))
 
+    def test_title_alone_is_not_enough(self):
+        a = Track("1", "Intro", "A", 95, 0, frozenset())
+        self.assertIsNone(find_track([a], "Intro", "B", 312))
+        self.assertEqual(find_track([a], "Intro", "B", 96), a)
+        self.assertEqual(find_track([a], "Intro", "a", 0), a)
+        self.assertIsNone(find_track([a], "Intro", "B", 0))
+
 
 class Queue(unittest.TestCase):
     def test_persists_and_cancels(self):
@@ -47,7 +54,24 @@ class Queue(unittest.TestCase):
             self.assertEqual(Pending(file).view(track), (4, {"t"}))
             queue.set_rating(track, 2)
             queue.set_tag(track, "t", False)
+            queue.prune([track])
             self.assertEqual(Pending(file).changes, {})
+
+    def test_undo_during_a_save_is_kept(self):
+        with tempfile.TemporaryDirectory() as folder:
+            old = Track("1", "Song", "A", 100, 0, frozenset())
+            queue = Pending(Path(folder) / "p.json")
+            queue.set_rating(old, 4)
+            queue.set_tag(old, "t", True)
+            queue.set_tag(old, "u", True)
+            saving = queue.copy()
+            queue.set_rating(old, 0)
+            queue.set_tag(old, "t", False)
+            queue.done(saving)
+            saved = Track("1", "Song", "A", 100, 4, frozenset({"t", "u"}))
+            queue.prune([saved])
+            self.assertEqual(queue.view(saved), (0, {"u"}))
+            self.assertEqual(queue.changes["1"], {"title": "Song", "rating": 0, "tags": {"t": False}})
 
 
 @unittest.skipUnless(library.DEFAULT_LIBRARY.is_file(), "no rekordbox library")
@@ -75,6 +99,18 @@ class Database(unittest.TestCase):
         self.assertEqual((after.rating, after.tags), (4, {tag}))
         apply_changes(self.path, {track.id: {"rating": 0, "tags": {tag: False}}}, self.folder / "b", closed)
         self.assertEqual(read_snapshot(self.path), before)
+
+    def test_deleted_link_does_not_count(self):
+        track, tag = self.pick()
+        apply_changes(self.path, {track.id: {"tags": {tag: True}}}, self.folder / "b", closed)
+        db = library._open(self.path)
+        next(iter(db.get_my_tag_songs(ContentID=track.id))).rb_local_deleted = 1
+        db.commit()
+        db.close()
+        db.engine.dispose()
+        self.assertEqual(self.reread(track).tags, set())
+        apply_changes(self.path, {track.id: {"tags": {tag: True}}}, self.folder / "b", closed)
+        self.assertEqual(self.reread(track).tags, {tag})
 
     def test_running_rekordbox_blocks_writing(self):
         track, _ = self.pick()

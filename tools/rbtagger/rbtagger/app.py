@@ -47,6 +47,7 @@ class App:
         self.changed_at = 0.0
         self.error = ""  # a failed save, which is not retried
         self.problem = ""  # anything else, which is
+        self.player_problem = ""
         self.drawn = (None, None)
         self.groups = None  # the tag groups the buttons were built from
 
@@ -98,7 +99,8 @@ class App:
         self.tag_buttons = {}
         self.status = self._label(foreground=MUTED)
 
-        self.wake = threading.Event()  # read again now, not in a second
+        self.wake = threading.Event()  # read the player again now, not in a second
+        threading.Thread(target=self.watch, daemon=True).start()
         threading.Thread(target=self.work, daemon=True).start()
         self.refresh()
 
@@ -109,17 +111,29 @@ class App:
         label.bind("<Configure>", lambda e: label.configure(wraplength=e.width))
         return label
 
-    # Background thread: everything slow.
-    def work(self):
-        stamp = None
+    # Its own thread: a save must not leave the window showing the previous song, or clicks
+    # would go to that one.
+    def watch(self):
         while True:
             try:
                 self.playing = nowplaying.read()
                 self.running = library.rekordbox_running()
+                self.player_problem = ""
+            except Exception as error:
+                self.player_problem = str(error)
+            self.wake.wait(1)
+            self.wake.clear()
+
+    # Background thread for the library: reading and saving.
+    def work(self):
+        stamp = None
+        while True:
+            try:
                 current = library.library_stamp(self.path)
                 if current != stamp:
                     self.snapshot = library.read_snapshot(self.path)
                     stamp = current
+                self.pending.prune(self.snapshot.tracks)
                 changes = self.pending.copy()
                 settled = time.monotonic() - self.changed_at >= SETTLE_SECONDS
                 if changes and settled and not self.running and not self.error:
@@ -128,8 +142,7 @@ class App:
                 self.problem = ""
             except Exception as error:
                 self.problem = str(error)
-            self.wake.wait(1)
-            self.wake.clear()
+            time.sleep(1)
 
     def save(self, changes):
         try:
@@ -147,7 +160,7 @@ class App:
             try:
                 command(*args)
             except Exception as error:
-                self.problem = str(error)
+                self.player_problem = str(error)
             self.wake.set()
 
         threading.Thread(target=send, daemon=True).start()
@@ -234,8 +247,8 @@ class App:
         self.draw_progress()
         if self.error:
             text = f"Not saved: {self.error}\nYour changes are kept. Restart this app to retry."
-        elif self.problem:
-            text = f"Problem: {self.problem}"
+        elif self.problem or self.player_problem:
+            text = f"Problem: {self.problem or self.player_problem}"
         elif waiting and self.running:
             text = f"{waiting} track(s) waiting. Saved when you close rekordbox."
         elif waiting:

@@ -129,9 +129,14 @@ def _norm(value: str) -> str:
 def find_track(tracks: list, title: str, artist: str = "", length: int = 0):
     """The one SoundCloud track this is, or None. Never guesses between two."""
     found = [t for t in tracks if _norm(t.title) == _norm(title)]
-    if len(found) > 1 and length:
-        found = [t for t in found if abs(t.length - length) <= 2]
-    if len(found) > 1 and artist:
+    # A title alone is not enough: another song can share it. The length must agree, or, when
+    # either side has none, the artist.
+    found = [
+        t
+        for t in found
+        if (abs(t.length - length) <= 2 if t.length and length else _norm(t.artist) == _norm(artist))
+    ]
+    if len(found) > 1:
         found = [t for t in found if _norm(t.artist) == _norm(artist)]
     return found[0] if len(found) == 1 else None
 
@@ -220,7 +225,7 @@ def apply_changes(path: Path, changes: dict, backups: Path, is_running=rekordbox
         saved = {t.ID for t in db.get_my_tag()}
         for content_id, (rating, tags) in expected.items():
             row = db.get_content(ID=content_id)
-            links = {l.MyTagID for l in db.get_my_tag_songs(ContentID=content_id)}
+            links = {l.MyTagID for l in _links(db, content_id)}
             if (row.Rating or 0) != rating or links & saved != tags:
                 raise WriteError("What was saved is not what was asked for")
     except Exception as error:
@@ -234,6 +239,10 @@ def apply_changes(path: Path, changes: dict, backups: Path, is_running=rekordbox
     db.engine.dispose()
 
 
+def _links(db: MasterDatabase, content_id: str) -> list:
+    return [l for l in db.get_my_tag_songs(ContentID=content_id) if not l.rb_local_deleted]
+
+
 def _edit(db: MasterDatabase, changes: dict) -> dict:
     names = {t.ID: t.Name for t in db.get_my_tag() if t.ParentID != "root"}
     expected = {}
@@ -241,7 +250,7 @@ def _edit(db: MasterDatabase, changes: dict) -> dict:
         row = db.get_content(ID=content_id)
         if row is None or not (row.FolderPath or "").startswith(SOUNDCLOUD_PREFIX):
             continue
-        links = list(db.get_my_tag_songs(ContentID=content_id))
+        links = _links(db, content_id)
         links.sort(key=lambda l: l.created_at)
         before = [l.MyTagID for l in links if l.MyTagID in names]
         after = list(before)

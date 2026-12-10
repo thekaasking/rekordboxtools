@@ -18,20 +18,13 @@ class Pending:
 
     def set_rating(self, track, rating: int) -> None:
         with self.lock:
-            entry = self._entry(track)
-            if rating == track.rating:
-                entry.pop("rating", None)
-            else:
-                entry["rating"] = rating
+            # Kept even if it matches `track`, which may be out of date during a save.
+            self._entry(track)["rating"] = rating
             self._save()
 
     def set_tag(self, track, tag_id: str, wanted: bool) -> None:
         with self.lock:
-            tags = self._entry(track).setdefault("tags", {})
-            if wanted == (tag_id in track.tags):
-                tags.pop(tag_id, None)
-            else:
-                tags[tag_id] = wanted
+            self._entry(track).setdefault("tags", {})[tag_id] = wanted
             self._save()
 
     def view(self, track) -> tuple:
@@ -50,10 +43,36 @@ class Pending:
     def done(self, applied: dict) -> None:
         """Forget what was saved, but not what was changed again in the meantime."""
         with self.lock:
-            for track_id, entry in applied.items():
-                if self.changes.get(track_id) == entry:
-                    del self.changes[track_id]
-            self._save()
+            dropped = False
+            for track_id, saved in applied.items():
+                entry = self.changes.get(track_id, {})
+                if "rating" in entry and entry["rating"] == saved.get("rating"):
+                    del entry["rating"]
+                    dropped = True
+                tags = entry.get("tags", {})
+                for tag_id, wanted in saved.get("tags", {}).items():
+                    if tags.get(tag_id) == wanted:
+                        del tags[tag_id]
+                        dropped = True
+            if dropped:
+                self._save()
+
+    def prune(self, tracks: list) -> None:
+        """Forget changes the library already has, such as a click that was taken back.
+
+        `tracks` must be freshly read, and no save may be running.
+        """
+        waiting = self.copy()
+        self.done(
+            {
+                t.id: {
+                    "rating": t.rating,
+                    "tags": {i: i in t.tags for i in waiting[t.id].get("tags", {})},
+                }
+                for t in tracks
+                if t.id in waiting
+            }
+        )
 
     def _entry(self, track) -> dict:
         return self.changes.setdefault(track.id, {"title": track.title})
