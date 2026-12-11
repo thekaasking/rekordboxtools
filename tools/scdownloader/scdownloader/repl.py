@@ -121,7 +121,8 @@ def scan(url: str, options: Options) -> tuple[Session, list[str]]:
                 have = {"yes": "have", "maybe": "similar", "no": "missing"}[item.local]
                 if item.skip:
                     have = "skip"
-                print(f"[{number}/{len(links)}] {have:7} {verdict.status:5} {track.title}")
+                file = f"  -> {report.where(item.path)}" if item.path else ""
+                print(f"[{number}/{len(links)}] {have:7} {verdict.status:5} {track.title}{file}")
     finally:
         resolver.close()
         cache.save()  # also when interrupted: the next run picks up from here
@@ -177,6 +178,8 @@ def process_playlist(url: str, options: Options) -> Session | None:
         differ = sum(report.length_differs(i) for i in owned)
         note = f" ({differ} with a different length, worth a look)" if differ else ""
         print(f"  Already have: {len(owned)}{note}")
+        for folder, count in report.folders(items):
+            print(f"      {count:4}  {folder}")
         for heading, group in report.sections(items):
             if group:
                 print(f"  {heading}: {len(group)}")
@@ -186,7 +189,8 @@ def process_playlist(url: str, options: Options) -> Session | None:
         for problem in problems:
             print(f"  Warning: {problem}")
         print(f"  Time elapsed: {time.monotonic() - start:.0f}s")
-        print(f"  Link list: {page}\n")
+        print(f"  Link list: {page}")
+        print(f"  Log: {report.write_log(session.target_dir, url, items)}\n")
     return session
 
 

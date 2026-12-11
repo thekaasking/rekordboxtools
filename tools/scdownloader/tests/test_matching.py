@@ -3,7 +3,7 @@ import wave
 import pytest
 from scdownloader import mp3, repl, report, store
 from scdownloader.freedl import Link, Verdict
-from scdownloader.library import Library, match_score
+from scdownloader.library import Library, is_artists_file, match_score
 from scdownloader.soundcloud import Track, clean_url
 
 
@@ -172,3 +172,32 @@ def test_cache_round_trip_refresh_and_bad_file(tmp_path):
     (tmp_path / "decisions.json").write_text("not json", encoding="utf-8")
     assert store.Decisions(tmp_path).mark(track.url) == ""
     assert (tmp_path / "decisions.bad").exists()
+
+
+def test_log_says_where_each_file_is(tmp_path, monkeypatch):
+    monkeypatch.setattr(report.Path, "home", lambda: tmp_path)
+    file = tmp_path / "Music" / "DJ" / "House" / "Song.mp3"
+    track = Track("u", "Song", "A", "A", 200)
+    item = report.Item(track, Verdict("none", []), "yes", file, number=3)
+    assert report.folders([item]) == [(str(file.parent.relative_to(tmp_path / "Music")), 1)]
+    text = report.write_log(tmp_path, "url", [item]).read_text(encoding="utf-8")
+    assert str(file.relative_to(tmp_path / "Music")) in text
+
+
+@pytest.mark.parametrize(
+    "title, artist, filename, expected",
+    [
+        ("Verlangen - Jesse Hoefnagels (HUIJKIE remix)", "HUIJKIE",
+         "Verlangen (HUIJKIE remix) FINAL MASTER", True),
+        ("Camila Cabella - Havana (YSM Remix) (Pitched-1)", "YSM",
+         "havana (YSM Remix) Final Master", True),
+        ("ZWOELE ZOMERNACHTEN - (NORA TRANCE MIX)", "NORA", "ZWOELE ZOMERNACHTEN - NORA", True),
+        # another song by the same pair
+        ("Look Alive - Drake (HUIJKIE remix)", "HUIJKIE", "Drake - Toosie Slide (HUIJKIE)", False),
+        # the original, or somebody else's version
+        ("Cher - Believe (DJ Bo Remix)", "Cher", "Cher - Believe", False),
+        ("Toen Jij Zei Hello (Tim Hox Edit)", "Juke Hox", "Antoon - Toen Jij Zei Hello (1)", False),
+    ],
+)
+def test_the_remixers_own_filename(title, artist, filename, expected):
+    assert is_artists_file(title, artist, filename) is expected

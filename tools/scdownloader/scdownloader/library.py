@@ -128,6 +128,25 @@ def confirmed_by_length(title: str, artist: str, filename: str) -> bool:
     return not file.version
 
 
+def is_artists_file(title: str, artist: str, filename: str) -> bool:
+    """A file as the remixer named it, often shorter than the upload's title:
+    "Verlangen (HUIJKIE remix) FINAL MASTER" for "Verlangen - Jesse Hoefnagels
+    (HUIJKIE remix)". It must name the maker, say nothing the track doesn't,
+    and include at least one word of the song itself."""
+
+    track = parse(title)
+    file = parse(re.sub(r"(?i)\bfinal\b|\bmaster\b|\(\d\)", " ", filename))
+    artists = set(words(artist)) - FILLER
+    maker = track.credit or artists
+    if not maker or _coverage(maker, file.all) == 0:
+        return False
+    if track.version and not track.credit and not file.version:
+        return False
+    if _coverage(file.core, track.all | artists) < 1:
+        return False
+    return any(_found(word, file.all) for word in track.core - maker - artists)
+
+
 class Library:
     def __init__(self, roots: list[Path]) -> None:
         self.files: list[Path] = []
@@ -162,6 +181,8 @@ class Library:
         result: tuple[str, Path | None] = ("no", None)
         for path in self.files:
             verdict, score = match_score(title, artist, path.stem)
+            if verdict != "yes" and is_artists_file(title, artist, path.stem):
+                verdict = "yes"
             if verdict == "no" or path in exclude:
                 continue
             length = self.length(path) if duration else None

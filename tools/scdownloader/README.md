@@ -54,6 +54,8 @@ In `<output dir>/<playlist name>/`:
   missing. Run it again after grabbing some and these lists shrink. At the bottom: every track
   counted as already yours with the file it matched, those with a different length first.
 - `<playlist name>.m3u8`: the tracks you have, in playlist order.
+- `scdownloader.log`: appended each run, every track with the folder and file it was found in.
+  The same shows on screen, with a count per folder at the end.
 - the downloaded MP3s.
 
 ## How it decides

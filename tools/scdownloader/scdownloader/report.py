@@ -1,7 +1,9 @@
 """Write what was found into the playlist folder."""
 
 import html
+from collections import Counter
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 from scdownloader.freedl import Link, Verdict
@@ -80,6 +82,44 @@ def download_link(item: Item) -> str:
     return alive[0].url if alive else ""
 
 
+def where(path: Path) -> str:
+    """The path as you'd say it: from the Music folder (`DJ\\...`, `Downloads\\...`)."""
+
+    music = Path.home() / "Music"
+    return str(path.relative_to(music)) if path.is_relative_to(music) else str(path)
+
+
+def folders(items: list[Item]) -> list[tuple[str, int]]:
+    """How many of your tracks sit in which folder."""
+
+    counts = Counter(
+        where(i.path.parent) if i.path else "marked by you, no file" for i in owned(items)
+    )
+    return sorted(counts.items(), key=lambda pair: pair[0].casefold())
+
+
+def write_log(target_dir: Path, url: str, items: list[Item]) -> Path:
+    """Append this run to the playlist's log: every track and where its file is."""
+
+    log = target_dir / "scdownloader.log"
+    lines = [f"=== {datetime.now():%Y-%m-%d %H:%M} {url}"]
+    for item in items:
+        if item.skip:
+            state = "skipped"
+        elif item.local == "yes":
+            state = "have"
+        elif item.local == "maybe":
+            state = "similar"
+        else:
+            state = "downloaded" if item.path else "missing"
+        file = f" -> {where(item.path)}" if item.path else ""
+        lines.append(f"#{item.number:<4} {state:10} {item.track.title}{file}")
+    lines += [f"have in {folder}: {count}" for folder, count in folders(items)]
+    with log.open("a", encoding="utf-8") as handle:
+        handle.write("\n".join(lines) + "\n\n")
+    return log
+
+
 def _time(seconds: float) -> str:
     minutes, seconds = divmod(round(seconds), 60)
     return f"{minutes}:{seconds:02}"
@@ -96,7 +136,7 @@ def _note(item: Item) -> str:
     notes = []
     if item.local == "maybe" and item.path:
         lengths = _lengths(item)
-        notes.append(f"similar file: {item.path.name}" + (f" ({lengths})" if lengths else ""))
+        notes.append(f"similar file: {where(item.path)}" + (f" ({lengths})" if lengths else ""))
     if item.mp3:
         notes.append(item.mp3)
     return "; ".join(notes)
@@ -160,7 +200,7 @@ def _html(name: str, items: list[Item]) -> str:
             title = f"{item.track.artist} - {item.track.title}"
             body.append(
                 f"<li value='{item.number}'>{_anchor(item.track.url, title)}<br>"
-                f"{html.escape(item.path.name if item.path else 'marked by you')} "
+                f"{html.escape(where(item.path) if item.path else 'marked by you')} "
                 f"<small>{html.escape(_lengths(item))}</small></li>"
             )
         body.append("</ol>")
