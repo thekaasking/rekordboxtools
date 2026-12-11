@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from scdownloader.freedl import Link, Verdict
+from scdownloader.library import same_length
 from scdownloader.soundcloud import Track
 
 
@@ -14,6 +15,7 @@ class Item:
     verdict: Verdict
     local: str  # "yes", "maybe" or "no"
     path: Path | None = None  # the matching or downloaded file
+    length: float | None = None  # of the matching file, in seconds
     mp3: str = ""  # why the MP3 download failed
 
 
@@ -27,7 +29,7 @@ LABELS = {
 
 
 def sections(items: list[Item]) -> list[tuple[str, list[Item]]]:
-    """The lists worth acting on. Tracks you have are left out."""
+    """The lists worth acting on. Tracks you have are in `owned`."""
 
     wanted = [i for i in items if i.local != "yes"]
     return [
@@ -44,10 +46,36 @@ def sections(items: list[Item]) -> list[tuple[str, list[Item]]]:
     ]
 
 
+OWNED = "Counted as already yours (check the matches)"
+
+
+def length_differs(item: Item) -> bool:
+    return item.length is not None and not same_length(item.length, item.track.duration)
+
+
+def owned(items: list[Item]) -> list[Item]:
+    """Tracks matched to a file, the doubtful ones (other length) first."""
+
+    return sorted((i for i in items if i.local == "yes"), key=lambda i: not length_differs(i))
+
+
+def _time(seconds: float) -> str:
+    minutes, seconds = divmod(round(seconds), 60)
+    return f"{minutes}:{seconds:02}"
+
+
+def _lengths(item: Item) -> str:
+    if item.length is None:
+        return ""
+    text = f"file {_time(item.length)}, track {_time(item.track.duration)}"
+    return f"LENGTHS DIFFER: {text}" if length_differs(item) else text
+
+
 def _note(item: Item) -> str:
     notes = []
     if item.local == "maybe" and item.path:
-        notes.append(f"similar file: {item.path.name}")
+        lengths = _lengths(item)
+        notes.append(f"similar file: {item.path.name}" + (f" ({lengths})" if lengths else ""))
     if item.mp3:
         notes.append(item.mp3)
     return "; ".join(notes)
@@ -69,6 +97,13 @@ def _markdown(name: str, items: list[Item]) -> str:
             lines += [f"  - {_label(link)}: {link.url}" for link in item.verdict.links]
             if _note(item):
                 lines.append(f"  - {_note(item)}")
+    if have := owned(items):
+        lines += ["", f"## {OWNED} ({len(have)})", ""]
+        for item in have:
+            lines.append(f"- {item.track.artist} - {item.track.title}")
+            lines.append(f"  - file: {item.path}")
+            if _lengths(item):
+                lines.append(f"  - {_lengths(item)}")
     return "\n".join(lines) + "\n"
 
 
@@ -93,6 +128,15 @@ def _html(name: str, items: list[Item]) -> str:
             body.append(
                 f"<li>{_anchor(item.track.url, title)}<br>{links} "
                 f"<small>{html.escape(_note(item))}</small></li>"
+            )
+        body.append("</ol>")
+    if have := owned(items):
+        body.append(f"<h2>{html.escape(OWNED)} ({len(have)})</h2><ol>")
+        for item in have:
+            title = f"{item.track.artist} - {item.track.title}"
+            body.append(
+                f"<li>{_anchor(item.track.url, title)}<br>{html.escape(item.path.name)} "
+                f"<small>{html.escape(_lengths(item))}</small></li>"
             )
         body.append("</ol>")
     return (

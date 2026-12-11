@@ -30,14 +30,16 @@ Needs Edge or Chrome, `ffmpeg` on PATH, and Node or Deno (for YouTube).
 In `<output dir>/<playlist name>/`:
 
 - `free-downloads.html` and `.md`: free downloads to grab, tracks to check by hand, tracks still
-  missing. Tracks you have are left out, so run it again after grabbing some and the list shrinks.
+  missing. Run it again after grabbing some and these lists shrink. At the bottom: every track
+  counted as already yours with the file it matched, those with a different length first.
 - `<playlist name>.m3u8`: the tracks you have, in playlist order.
 - the downloaded MP3s.
 
 ## How it decides
 
 **Do you have it?** Filenames in the library folders are compared word by word. A remix and the
-original, or two different remixers, are not the same track. A close but uncertain match is
+original, or two different remixers, are not the same track. When the name is uncertain, a file of
+the same length (within 2 s or 1%) that names the remixer confirms it. Otherwise it is
 reported as "similar file" and no MP3 is downloaded for it, so look at those yourself.
 
 **Is it free?** A download button or a known gate or file host counts as free. "Free download" with

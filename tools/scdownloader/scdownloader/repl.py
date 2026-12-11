@@ -58,8 +58,9 @@ def scan(url: str, options: Options) -> tuple[str, list[report.Item], list[str]]
                     print(f"[{number}/{len(links)}] FAILED {link}")
                     continue
                 verdict = classify(track, resolver)
-                local, path = library.find(track.title, track.artist)
-                items.append(report.Item(track, verdict, local, path))
+                local, path = library.find(track.title, track.artist, track.duration)
+                length = library.length(path) if path else None
+                items.append(report.Item(track, verdict, local, path, length))
                 have = {"yes": "have", "maybe": "similar", "no": "missing"}[local]
                 print(f"[{number}/{len(links)}] {have:7} {verdict.status:5} {track.title}")
     finally:
@@ -102,7 +103,10 @@ def process_playlist(url: str, options: Options) -> Path | None:
         report.write(target_dir, name, items)
 
         print("\nSummary:")
-        print(f"  Already have: {sum(i.local == 'yes' for i in items)}")
+        owned = report.owned(items)
+        differ = sum(report.length_differs(i) for i in owned)
+        note = f" ({differ} with a different length, worth a look)" if differ else ""
+        print(f"  Already have: {len(owned)}{note}")
         for heading, group in report.sections(items):
             if group:
                 print(f"  {heading}: {len(group)}")

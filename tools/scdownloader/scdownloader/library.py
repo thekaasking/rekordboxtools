@@ -6,6 +6,8 @@ import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
+from mutagen import File as AudioFile
+from mutagen import MutagenError
 from rapidfuzz import fuzz
 
 AUDIO = {".mp3", ".wav", ".flac", ".aif", ".aiff", ".m4a", ".aac", ".ogg", ".opus"}
@@ -107,24 +109,64 @@ def match_score(title: str, artist: str, filename: str) -> tuple[str, float]:
     return "maybe", score
 
 
+def same_length(first: float, second: float) -> bool:
+    return abs(first - second) <= max(2.0, 0.01 * max(first, second))
+
+
+def confirmed_by_length(title: str, artist: str, filename: str) -> bool:
+    """For an uncertain name match whose length is right: is the name close
+    enough to call it the same track? Never across different remixers, and a
+    remix only matches a file that names its maker (an original can easily be
+    as long as a remix of it)."""
+
+    track, file = parse(title), parse(filename)
+    known = track.all | set(words(artist))
+    if file.credit and _coverage(file.credit, known) < 0.5:
+        return False
+    if track.version:
+        return _coverage(track.credit, file.all) > 0
+    return not file.version
+
+
 class Library:
     def __init__(self, roots: list[Path]) -> None:
         self.files: list[Path] = []
+        self._lengths: dict[Path, float | None] = {}
         for root in roots:
             for folder, _, names in os.walk(root):
                 self.files += [
                     Path(folder, n) for n in names if os.path.splitext(n)[1].lower() in AUDIO
                 ]
 
-    def find(self, title: str, artist: str) -> tuple[str, Path | None]:
-        """Best match: `("yes", path)`, `("maybe", path)` or `("no", None)`."""
+    def length(self, path: Path) -> float | None:
+        """Seconds, or None if the file can't be read."""
+
+        if path not in self._lengths:
+            try:
+                audio = AudioFile(path)
+            except (MutagenError, OSError):
+                audio = None
+            self._lengths[path] = getattr(getattr(audio, "info", None), "length", None)
+        return self._lengths[path]
+
+    def find(self, title: str, artist: str, duration: float = 0) -> tuple[str, Path | None]:
+        """Best match: `("yes", path)`, `("maybe", path)` or `("no", None)`.
+
+        Names pick the candidates. A matching length can confirm an uncertain
+        one, and breaks ties between files."""
 
         rank = {"yes": 2, "maybe": 1}
-        best = (0, 0.0)
+        best = (0, False, 0.0)
         result: tuple[str, Path | None] = ("no", None)
         for path in self.files:
             verdict, score = match_score(title, artist, path.stem)
-            if verdict != "no" and (rank[verdict], score) > best:
-                best = (rank[verdict], score)
+            if verdict == "no":
+                continue
+            length = self.length(path) if duration else None
+            fits = length is not None and same_length(length, duration)
+            if fits and verdict == "maybe" and confirmed_by_length(title, artist, path.stem):
+                verdict = "yes"
+            if (rank[verdict], fits, score) > best:
+                best = (rank[verdict], fits, score)
                 result = (verdict, path)
         return result

@@ -1,5 +1,8 @@
+import wave
+
 import pytest
-from scdownloader import mp3
+from scdownloader import mp3, report
+from scdownloader.freedl import Verdict
 from scdownloader.library import Library, match_score
 from scdownloader.soundcloud import Track, clean_url
 
@@ -43,6 +46,48 @@ def test_library_walks_subfolders(tmp_path):
     assert len(library.files) == 1
     assert library.find("Fine Night", "Cloonee")[0] == "yes"
     assert library.find("Something Else", "Nobody") == ("no", None)
+
+
+def _wav(path, seconds):
+    with wave.open(str(path), "wb") as audio:
+        audio.setnchannels(1)
+        audio.setsampwidth(1)
+        audio.setframerate(100)
+        audio.writeframes(bytes(100 * seconds))
+
+
+@pytest.mark.parametrize(
+    "title, artist, filename, seconds, expected",
+    [
+        # uncertain name, right length: confirmed
+        ("MARCO B - DROMEN ZIJN BEDROG (NORA TRANCE EDIT)", "NORA",
+         "Marco Borsato - Dromen Zijn Bedrog (NORA Trance Edit)", 200, "yes"),
+        # same name, other length: stays uncertain
+        ("MARCO B - DROMEN ZIJN BEDROG (NORA TRANCE EDIT)", "NORA",
+         "Marco Borsato - Dromen Zijn Bedrog (NORA Trance Edit)", 260, "maybe"),
+        # an original as long as the remix is still not the remix
+        ("Als Jij Langsloopt (Ramirez Trance Remix)", "Ramirez",
+         "Gers Pardoel - Als Jij Langsloopt", 200, "maybe"),
+        # somebody else's remix of the same length
+        ("Boef - Habiba (DJ Turg Remix)", "DJ Turg",
+         "boef---habiba-jixxx-fix-remix", 200, "maybe"),
+    ],
+)
+def test_length_confirms_only_safe_matches(tmp_path, title, artist, filename, seconds, expected):
+    _wav(tmp_path / f"{filename}.wav", seconds)
+    assert Library([tmp_path]).find(title, artist, 200)[0] == expected
+
+
+def test_report_lists_owned_tracks_with_doubtful_ones_first(tmp_path):
+    def item(title, length):
+        track = Track("https://soundcloud.com/a/b", title, "A", "A", 200)
+        return report.Item(track, Verdict("none", []), "yes", tmp_path / f"{title}.mp3", length)
+
+    report.write(tmp_path / "set", "set", [item("Fine", 200), item("Odd", 300)])
+    text = (tmp_path / "set" / "free-downloads.md").read_text(encoding="utf-8")
+    assert report.OWNED in text
+    assert text.index("A - Odd") < text.index("A - Fine")
+    assert "LENGTHS DIFFER: file 5:00, track 3:20" in text
 
 
 def test_youtube_pick_needs_version_and_length():

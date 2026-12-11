@@ -12,7 +12,8 @@ from scdownloader.soundcloud import Track
 # Download gates: free, usually in exchange for a follow or an email address.
 GATES = (
     "hypeddit.com", "hypd.it", "toneden.io", "pumpyoursound.com", "theartistunion.com",
-    "click.dj", "followfordownload.com", "linksr.io", "link.songrocket.com", "mypromosound.com", "trackswap.org",
+    "click.dj", "followfordownload.com", "linksr.io", "link.songrocket.com",
+    "droploud.com", "gaterush.me", "mypromosound.com", "trackswap.org",
 )
 FILE_HOSTS = (
     "drive.google.com", "dropbox.com", "mediafire.com", "mega.nz", "wetransfer.com",
