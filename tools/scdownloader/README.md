@@ -78,4 +78,15 @@ SoundCloud's official API needs a paid Artist Pro subscription, so the tool read
 in a headless browser, about 2 seconds per track on a first scan. It accepts no cookies and does not log in. If
 SoundCloud changes its pages, `soundcloud.py` is the place to fix.
 
-Use at your own risk: downloading may break SoundCloud's or YouTube's terms, or copyright law.
+## Legal disclaimer
+
+This tool is for personal DJ practice only, mainly with remixes and dubs. Free downloads come from
+the links artists publish themselves; follow whatever terms they set.
+
+A track being a remix, or being for practice, does not by itself make downloading it legal.
+Unofficial remixes may use music without permission, and downloading from YouTube is against its
+terms. Check the rules where you live, and buy or get permission for anything you play in public or
+share.
+
+The software is provided as is, without warranty. The authors accept no responsibility for how it
+is used or for any consequences of using it.
