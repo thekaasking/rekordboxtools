@@ -17,6 +17,12 @@ class Item:
     path: Path | None = None  # the matching or downloaded file
     length: float | None = None  # of the matching file, in seconds
     mp3: str = ""  # why the MP3 download failed
+    number: int = 0  # position in the playlist, used by the REPL commands
+    skip: bool = False
+
+
+PAGE = "free-downloads.html"
+SKIPPED = "Skipped by you"
 
 
 LABELS = {
@@ -31,7 +37,7 @@ LABELS = {
 def sections(items: list[Item]) -> list[tuple[str, list[Item]]]:
     """The lists worth acting on. Tracks you have are in `owned`."""
 
-    wanted = [i for i in items if i.local != "yes"]
+    wanted = [i for i in items if i.local != "yes" and not i.skip]
     return [
         ("Free downloads to grab", [i for i in wanted if i.verdict.status == "free"]),
         ("Check by hand (maybe free)", [i for i in wanted if i.verdict.status == "check"]),
@@ -56,7 +62,22 @@ def length_differs(item: Item) -> bool:
 def owned(items: list[Item]) -> list[Item]:
     """Tracks matched to a file, the doubtful ones (other length) first."""
 
-    return sorted((i for i in items if i.local == "yes"), key=lambda i: not length_differs(i))
+    have = (i for i in items if i.local == "yes" and not i.skip)
+    return sorted(have, key=lambda i: not length_differs(i))
+
+
+def download_link(item: Item) -> str:
+    """Where to go for a free download, or "" if there is none."""
+
+    if item.verdict.status != "free":
+        return ""
+    alive = [
+        link for link in item.verdict.links
+        if not link.dead and link.url.lower().startswith(("http://", "https://"))
+    ]
+    # a gate, file or download button beats a link merely labelled "free"
+    alive.sort(key=lambda link: link.kind not in ("soundcloud", "gate", "file"))
+    return alive[0].url if alive else ""
 
 
 def _time(seconds: float) -> str:
@@ -92,7 +113,7 @@ def _markdown(name: str, items: list[Item]) -> str:
             continue
         lines += ["", f"## {heading} ({len(group)})", ""]
         for item in group:
-            lines.append(f"- [ ] {item.track.artist} - {item.track.title}")
+            lines.append(f"- [ ] #{item.number} {item.track.artist} - {item.track.title}")
             lines.append(f"  - track: {item.track.url}")
             lines += [f"  - {_label(link)}: {link.url}" for link in item.verdict.links]
             if _note(item):
@@ -100,10 +121,13 @@ def _markdown(name: str, items: list[Item]) -> str:
     if have := owned(items):
         lines += ["", f"## {OWNED} ({len(have)})", ""]
         for item in have:
-            lines.append(f"- {item.track.artist} - {item.track.title}")
-            lines.append(f"  - file: {item.path}")
+            lines.append(f"- #{item.number} {item.track.artist} - {item.track.title}")
+            lines.append(f"  - file: {item.path or 'marked by you'}")
             if _lengths(item):
                 lines.append(f"  - {_lengths(item)}")
+    if skipped := [i for i in items if i.skip]:
+        lines += ["", f"## {SKIPPED} ({len(skipped)})", ""]
+        lines += [f"- #{i.number} {i.track.artist} - {i.track.title}" for i in skipped]
     return "\n".join(lines) + "\n"
 
 
@@ -126,7 +150,7 @@ def _html(name: str, items: list[Item]) -> str:
             title = f"{item.track.artist} - {item.track.title}"
             links = " · ".join(_anchor(link.url, _label(link)) for link in item.verdict.links)
             body.append(
-                f"<li>{_anchor(item.track.url, title)}<br>{links} "
+                f"<li value='{item.number}'>{_anchor(item.track.url, title)}<br>{links} "
                 f"<small>{html.escape(_note(item))}</small></li>"
             )
         body.append("</ol>")
@@ -135,9 +159,18 @@ def _html(name: str, items: list[Item]) -> str:
         for item in have:
             title = f"{item.track.artist} - {item.track.title}"
             body.append(
-                f"<li>{_anchor(item.track.url, title)}<br>{html.escape(item.path.name)} "
+                f"<li value='{item.number}'>{_anchor(item.track.url, title)}<br>"
+                f"{html.escape(item.path.name if item.path else 'marked by you')} "
                 f"<small>{html.escape(_lengths(item))}</small></li>"
             )
+        body.append("</ol>")
+    if skipped := [i for i in items if i.skip]:
+        body.append(f"<h2>{SKIPPED} ({len(skipped)})</h2><ol>")
+        body += [
+            f"<li value='{i.number}'>"
+            f"{_anchor(i.track.url, f'{i.track.artist} - {i.track.title}')}</li>"
+            for i in skipped
+        ]
         body.append("</ol>")
     return (
         "<!doctype html><meta charset='utf-8'>"
@@ -152,12 +185,12 @@ def write(target_dir: Path, name: str, items: list[Item]) -> Path:
 
     target_dir.mkdir(parents=True, exist_ok=True)
     (target_dir / "free-downloads.md").write_text(_markdown(name, items), encoding="utf-8")
-    page = target_dir / "free-downloads.html"
+    page = target_dir / PAGE
     page.write_text(_html(name, items), encoding="utf-8")
 
     playlist = ["#EXTM3U"]
     for item in items:
-        if item.local != "maybe" and item.path:
+        if item.local != "maybe" and item.path and not item.skip:
             playlist.append(f"#EXTINF:{round(item.track.duration)},{item.track.title}")
             playlist.append(str(item.path.resolve()))
     (target_dir / f"{target_dir.name}.m3u8").write_text(

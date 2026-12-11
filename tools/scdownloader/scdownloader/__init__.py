@@ -29,6 +29,9 @@ def main() -> None:
     )
     parser.add_argument("-n", "--dry-run", action="store_true", help="report only, no MP3s")
     parser.add_argument("--show-browser", action="store_true", help="show the browser window")
+    parser.add_argument(
+        "--refresh", action="store_true", help="reload track pages instead of using the cache"
+    )
     args = parser.parse_args()
 
     from scdownloader.repl import Options, run
@@ -38,5 +41,6 @@ def main() -> None:
         libraries=args.library or DEFAULT_LIBRARIES,
         dry_run=args.dry_run,
         show_browser=args.show_browser,
+        refresh=args.refresh,
     )
     run(args.url, options)

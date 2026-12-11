@@ -1,6 +1,7 @@
 """Decide whether a track has a free download, from its page data."""
 
 import re
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from urllib.parse import parse_qs, urlsplit
@@ -96,11 +97,11 @@ def _description_links(description: str) -> list[tuple[str, bool]]:
 class LinkResolver:
     """Follow shorteners to where they really go, and spot dead links."""
 
-    def __init__(self) -> None:
+    def __init__(self, cache: dict[str, dict] | None = None) -> None:
         self._client = httpx.Client(
             follow_redirects=True, timeout=10, headers={"User-Agent": "Mozilla/5.0"}
         )
-        self._cache: dict[str, tuple[str, bool]] = {}
+        self._cache = {} if cache is None else cache
 
     def __call__(self, url: str) -> tuple[str, bool]:
         """Return `(final url, dead)`. Only a clear 404/410 counts as dead."""
@@ -108,10 +109,11 @@ class LinkResolver:
         if url not in self._cache:
             try:
                 with self._client.stream("GET", url) as response:
-                    self._cache[url] = str(response.url), response.status_code in (404, 410)
+                    final, dead = str(response.url), response.status_code in (404, 410)
             except (httpx.HTTPError, httpx.InvalidURL, ValueError):
-                self._cache[url] = url, False
-        return self._cache[url]
+                return url, False  # not cached: may just be a hiccup
+            self._cache[url] = {"at": time.time(), "url": final, "dead": dead}
+        return self._cache[url]["url"], self._cache[url]["dead"]
 
     def close(self) -> None:
         self._client.close()

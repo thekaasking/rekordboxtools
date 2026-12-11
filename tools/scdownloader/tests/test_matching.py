@@ -1,8 +1,8 @@
 import wave
 
 import pytest
-from scdownloader import mp3, report
-from scdownloader.freedl import Verdict
+from scdownloader import mp3, repl, report, store
+from scdownloader.freedl import Link, Verdict
 from scdownloader.library import Library, match_score
 from scdownloader.soundcloud import Track, clean_url
 
@@ -110,3 +110,65 @@ def test_names_and_urls():
         clean_url("https://m.soundcloud.com/a/sets/b/s-XyZ?si=1")
         == "https://soundcloud.com/a/sets/b/s-XyZ"
     )
+
+
+def _session(tmp_path):
+    library = tmp_path / "library"
+    library.mkdir()
+    (library / "Cloonee - Fine Night.mp3").touch()
+    tracks = [
+        Track("https://soundcloud.com/a/fine", "Fine Night", "Cloonee", "Cloonee", 200),
+        Track("https://soundcloud.com/a/other", "Other Song", "Nobody", "Nobody", 200),
+    ]
+    files, decisions = Library([library]), store.Decisions(tmp_path / "state")
+    free = Verdict("free", [Link("https://hypeddit.com/x/y", "gate")])
+    items = [repl.make_item(n, t, free, files, decisions) for n, t in enumerate(tracks, 1)]
+    return repl.Session("u", "set", tmp_path / "set", items, files, decisions)
+
+
+def test_marks_are_applied_remembered_and_undone(tmp_path):
+    session = _session(tmp_path)
+    assert [i.local for i in session.items] == ["yes", "no"]
+
+    repl.apply_mark(session, "missing", [1])  # that file is not this track
+    repl.apply_mark(session, "have", [2])
+    assert [i.local for i in session.items] == ["no", "yes"]
+    saved = store.Decisions(tmp_path / "state")  # as the next run sees it
+    assert saved.mark("https://soundcloud.com/a/other") == "have"
+    assert saved.rejected("https://soundcloud.com/a/fine")
+
+    repl.apply_mark(session, "skip", [2])
+    assert session.items[1].skip and report.owned(session.items) == []
+    repl.apply_mark(session, "forget", [1, 2])
+    assert [i.local for i in session.items] == ["yes", "no"]
+
+
+def test_open_goes_through_free_links_in_batches(tmp_path, monkeypatch):
+    session = _session(tmp_path)
+    repl.apply_mark(session, "missing", [1])
+    opened = []
+    monkeypatch.setattr(repl.webbrowser, "open", opened.append)
+    repl.open_next(session, 1)
+    assert session.opened == {"https://soundcloud.com/a/fine"}
+    repl.open_next(session, 5)
+    assert session.opened == {"https://soundcloud.com/a/fine", "https://soundcloud.com/a/other"}
+    assert len(opened) == 2
+
+
+def test_parse_numbers():
+    assert repl.parse_numbers(["3", "7-9", "#12,14"]) == [3, 7, 8, 9, 12, 14]
+    with pytest.raises(ValueError):
+        repl.parse_numbers(["9-7"])
+
+
+def test_cache_round_trip_refresh_and_bad_file(tmp_path):
+    cache = store.Cache(tmp_path)
+    track = Track("https://soundcloud.com/a/b", "T", "A", "A", 1.5)
+    cache.add_track(track)
+    cache.save()
+    assert store.Cache(tmp_path).track(track.url) == track
+    assert store.Cache(tmp_path, refresh=True).track(track.url) is None
+
+    (tmp_path / "decisions.json").write_text("not json", encoding="utf-8")
+    assert store.Decisions(tmp_path).mark(track.url) == ""
+    assert (tmp_path / "decisions.bad").exists()

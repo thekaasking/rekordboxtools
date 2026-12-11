@@ -149,7 +149,9 @@ class Library:
             self._lengths[path] = getattr(getattr(audio, "info", None), "length", None)
         return self._lengths[path]
 
-    def find(self, title: str, artist: str, duration: float = 0) -> tuple[str, Path | None]:
+    def find(
+        self, title: str, artist: str, duration: float = 0, exclude: set[Path] = frozenset()
+    ) -> tuple[str, Path | None]:
         """Best match: `("yes", path)`, `("maybe", path)` or `("no", None)`.
 
         Names pick the candidates. A matching length can confirm an uncertain
@@ -160,7 +162,7 @@ class Library:
         result: tuple[str, Path | None] = ("no", None)
         for path in self.files:
             verdict, score = match_score(title, artist, path.stem)
-            if verdict == "no":
+            if verdict == "no" or path in exclude:
                 continue
             length = self.length(path) if duration else None
             fits = length is not None and same_length(length, duration)

@@ -10,7 +10,7 @@ Paste a SoundCloud playlist URL. For every track it:
 
 ## Running
 
-    uv run scdownloader                          # REPL; 'open' shows the last link list
+    uv run scdownloader                          # REPL; 'help' lists the commands
     uv run scdownloader "<playlist url>"         # one-shot
     uv run scdownloader -n "<playlist url>"      # dry run: report only, no MP3s
 
@@ -22,8 +22,29 @@ For a private playlist, use its share link (the one with `/s-...`).
 | `-l`, `--library` (repeatable) | `~/Music/DJ` and `~/Music/Downloads` |
 | `-n`, `--dry-run` | off |
 | `--show-browser` | off; use it if SoundCloud shows a captcha |
+| `--refresh` | off; reload track pages instead of using the cache |
 
 Needs Edge or Chrome, `ffmpeg` on PATH, and Node or Deno (for YouTube).
+
+## REPL commands
+
+Numbers are the track's position in the playlist, as shown in the link list.
+
+| Command | Does |
+| --- | --- |
+| `open` / `open 10` | show the link list / open the next 10 free downloads (25 at most) |
+| `have 3 7-9` | you have these |
+| `missing 3` | that matched file is not this track |
+| `skip 3` | not interested |
+| `forget 3` | undo the three above |
+| `rescan` / `refresh` | scan again / also reload every track page |
+
+Your marks are kept in `~/.scdownloader/decisions.json` and apply to every playlist the track is
+in. Track pages and checked links are cached next to it for 7 days, so a rerun is quick; the
+playlist itself is always read live.
+
+If your browser saves downloads outside the library folders (`~/Downloads`, say), move the files
+in or add that folder with `-l`, or they will still count as missing.
 
 ## Output
 
@@ -54,7 +75,7 @@ prefer a free download or a bought copy for anything you play out.
 ## Why a browser
 
 SoundCloud's official API needs a paid Artist Pro subscription, so the tool reads the public pages
-in a headless browser, about 2 seconds per track. It accepts no cookies and does not log in. If
+in a headless browser, about 2 seconds per track on a first scan. It accepts no cookies and does not log in. If
 SoundCloud changes its pages, `soundcloud.py` is the place to fix.
 
 Use at your own risk: downloading may break SoundCloud's or YouTube's terms, or copyright law.
