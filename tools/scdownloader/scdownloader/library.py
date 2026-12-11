@@ -15,7 +15,7 @@ AUDIO = {".mp3", ".wav", ".flac", ".aif", ".aiff", ".m4a", ".aac", ".ogg", ".opu
 NOISE = re.compile(
     r"free\s*(?:dl|d/l|download)|\bout\s+now\b|\bpremiere\b|\bofficial\s+(?:music\s+)?"
     r"(?:video|audio)\b|\boriginal\s+mix\b|\bsupported\s+by\b.*|\bm\s*v\d+(?:\.\d+)?\b"
-    r"|\bv\d+\.\d+\b"
+    r"|\bv\d+\.\d+\b|\bdownload\s+for\s+full\s+version\b"
     # a different length of the same song, not a different version of it
     r"|\b(?:radio|extended)\s+(?:edit|version|mix)\b",
 )
@@ -23,6 +23,10 @@ NOISE = re.compile(
 VERSION = {
     "remix", "rmx", "edit", "bootleg", "flip", "rework", "mashup", "refix", "vip",
     "version", "cover", "sped", "slowed", "nightcore", "instrumental", "acapella",
+}
+GENRES = {
+    "trance", "techno", "house", "hardstyle", "club", "disco", "afro", "hard", "eurotrance",
+    "bootytrance",
 }
 # Words that carry no identity.
 FILLER = {
@@ -137,10 +141,15 @@ def is_artists_file(title: str, artist: str, filename: str) -> bool:
     track = parse(title)
     file = parse(re.sub(r"(?i)\bfinal\b|\bmaster\b|\(\d\)", " ", filename))
     artists = set(words(artist)) - FILLER
-    maker = track.credit or artists
-    if not maker or _coverage(maker, file.all) == 0:
+    # "(Wonbeat 'Hart In Trance' Remix)" credits neither the song nor a genre
+    song_title = set(words(re.sub(r"[(\[][^)\]]*[)\]]", " ", title))) - artists
+    maker = track.credit - song_title - GENRES or artists
+    if not maker:
         return False
-    if track.version and not track.credit and not file.version:
+    # A file that doesn't call itself a remix must name every maker, or the
+    # original passes for a mashup that credits its artist.
+    needed = 1.0 if track.version and not file.version else 0.01
+    if _coverage(maker, file.all) < needed:
         return False
     if _coverage(file.core, track.all | artists) < 1:
         return False

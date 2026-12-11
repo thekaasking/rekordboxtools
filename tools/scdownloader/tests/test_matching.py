@@ -196,6 +196,14 @@ def test_log_says_where_each_file_is(tmp_path, monkeypatch):
         ("Look Alive - Drake (HUIJKIE remix)", "HUIJKIE", "Drake - Toosie Slide (HUIJKIE)", False),
         # the original, or somebody else's version
         ("Cher - Believe (DJ Bo Remix)", "Cher", "Cher - Believe", False),
+        ("Habiba x Love Me Again (Boef & John Newman mashup)", "WELDR",
+         "John Newman - Love Me Again", False),
+        ("Hart In Brand (Wonbeat & Purpose 'Hart In Trance' Remix)", "S10, Froukje",
+         "Froukje, S10 - Hart In Brand", False),
+        ("Samba De Schanero - (eurodance2000, TYSK Edit)", "eurodance2000, tysk",
+         "Eurodance2000, Tysk - De Schanero", True),
+        ("EIMCO MASHUP - BRAINROT x CRUSH (Yellow Claw) [download for full version]", "EIMCO",
+         "EIMCO MASHUP - BRAINROT x CRUSH", True),
         ("Toen Jij Zei Hello (Tim Hox Edit)", "Juke Hox", "Antoon - Toen Jij Zei Hello (1)", False),
     ],
 )
