@@ -1,0 +1,26 @@
+[project]
+name = "rbcopy"
+version = "0.1.0"
+description = "Copy stars, My Tags and cues from streamed tracks to their MP3s in rekordbox"
+authors = [
+    { name = "Razo van Berkel" },
+    { name = "Claude Sonnet 5.5" }
+]
+readme = "README.md"
+requires-python = ">=3.11,<3.14"
+dependencies = [
+    "mutagen>=1.47",
+    "rbtagger",
+    "scdownloader",
+]
+
+[project.scripts]
+rbcopy = "rbcopy:main"
+
+[tool.uv.sources]
+rbtagger = { workspace = true }
+scdownloader = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

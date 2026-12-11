@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Tools around rekordbox"
 readme = "README.md"
 requires-python = ">=3.11,<3.14"
-dependencies = ["lightshow", "rbtagger", "scdownloader"]
+dependencies = ["lightshow", "rbcopy", "rbtagger", "scdownloader"]
 
 [dependency-groups]
 dev = ["pytest>=8"]
@@ -17,6 +17,7 @@ members = ["tools/*"]
 
 [tool.uv.sources]
 lightshow = { workspace = true }
+rbcopy = { workspace = true }
 rbtagger = { workspace = true }
 scdownloader = { workspace = true }
 
